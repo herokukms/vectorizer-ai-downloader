@@ -1,0 +1,45 @@
+{
+  "name": "vectorizer-ai-downloader",
+  "version": "0.1.0",
+  "description": "Chrome extension that downloads vector results from vectorizer.ai as SVG",
+  "scripts": {
+    "build-icons": "bun run scripts/build-icons.ts"
+  },
+  "keywords": [
+    "chrome",
+    "extension",
+    "vectorizer",
+    "ai",
+    "svg"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^7.0.2",
+    "ts-node": "^10.9.0",
+    "@typescript-eslint/parser": "^8.73.0",
+    "@typescript-eslint/eslint-plugin": "^8.73.0",
+    "eslint": "^10.15.0",
+    "lint-staged": "^17.6.1"
+  },
+  "lint-staged": {
+    "*.ts": [
+      "eslint --fix",
+      "git add"
+    ]
+  },
+  "main": "content.js",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/herokukms/vectorizer-ai-downloader.git"
+  },
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/herokukms/vectorizer-ai-downloader/issues"
+  },
+  "homepage": "https://github.com/herokukms/vectorizer-ai-downloader#readme",
+  "dependencies": {
+    "sharp": "^0.35.5"
+  }
+}
