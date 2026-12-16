@@ -33,6 +33,9 @@ or `bun run transpile`. Both commands generate `content.js` with TypeScript.
 To create an installable browser extension archive, run `npm run zip` or `bun run zip`.
 The generated file is written to `dist/vectorizer-ai-downloader-<version>.zip`.
 
+Every GitHub push automatically creates a timestamped pre-release ZIP in GitHub Releases.
+The release tag and ZIP name use a UTC timestamp in `YYYYMMDDHHMMSS` format.
+
 ---
 
 ## Installation

@@ -87,18 +87,28 @@ function createZip(entries) {
 async function packageExtension() {
   const packageJson = JSON.parse(await readFile(path.join(rootDirectory, 'package.json'), 'utf8'));
   const manifest = JSON.parse(await readFile(path.join(rootDirectory, 'manifest.json'), 'utf8'));
-  const files = new Set(['manifest.json', 'content.js', ...Object.values(manifest.icons ?? {})]);
+  const releaseVersion = process.env.RELEASE_VERSION || packageJson.version;
+
+  if (process.env.RELEASE_VERSION) {
+    if (!/^\d{14}$/.test(releaseVersion)) {
+      throw new Error('RELEASE_VERSION must be a 14-digit UTC timestamp (YYYYMMDDHHMMSS).');
+    }
+    manifest.version = `${releaseVersion.slice(0, 4)}.${releaseVersion.slice(4, 8)}.${releaseVersion.slice(8, 12)}.${releaseVersion.slice(12)}`;
+  }
+
+  const files = new Set(['content.js', ...Object.values(manifest.icons ?? {})]);
   const entries = await Promise.all(
     [...files].map(async (relativePath) => [
       relativePath,
       await readFile(path.join(rootDirectory, relativePath)),
     ]),
   );
+  entries.unshift(['manifest.json', Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`)]);
 
   await mkdir(outputDirectory, { recursive: true });
   const outputPath = path.join(
     outputDirectory,
-    `${packageJson.name}-${packageJson.version}.zip`,
+    `${packageJson.name}-${releaseVersion}.zip`,
   );
   await writeFile(outputPath, createZip(entries));
   console.log(`Created ${path.relative(rootDirectory, outputPath)}`);

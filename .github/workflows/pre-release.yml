@@ -1,0 +1,55 @@
+name: Browser extension pre-release
+
+on:
+  push:
+
+permissions:
+  id-token: write
+  contents: write
+  attestations: write
+  artifact-metadata: write
+
+concurrency:
+  group: browser-extension-pre-release
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate release timestamp
+        id: version
+        run: echo "timestamp=$(date -u +'%Y%m%d%H%M%S')" >> "$GITHUB_OUTPUT"
+
+      - name: Build browser extension
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.timestamp }}
+        run: npm run package:extension
+
+      - name: Publish pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.timestamp }}
+        run: |
+          gh release create "pre-${VERSION}" \
+            "dist/vectorizer-ai-downloader-${VERSION}.zip" \
+            --prerelease \
+            --title "Pre-release ${VERSION}" \
+            --notes "Automatic pre-release for commit ${GITHUB_SHA}."
+
+      - name: Generate artifact attestation
+        uses: actions/attest@v4
+        with:
+          subject-path: "dist/vectorizer-ai-downloader-${{ steps.version.outputs.timestamp }}.zip"
