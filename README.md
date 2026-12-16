@@ -26,7 +26,9 @@ The result would be an incomplete, viewport-dependent SVG. Instead, this extensi
 - **Google Chrome** (or any Chromium-based browser: Edge, Brave, Opera, Vivaldi, etc.)
 - **Developer mode** enabled in the extensions page (needed to load an unpacked extension — see below)
 
-No build step, no dependencies, no Node.js required.
+The repository includes the transpiled `content.js`, so no build step is required to install the extension.
+To modify the TypeScript source, install the development dependencies and run `npm run transpile`
+or `bun run transpile`. Both commands generate `content.js` with TypeScript.
 
 ---
 
@@ -102,8 +104,10 @@ If you don't see these messages, the extension may not be running on the page (c
 ```text
 vectorizer-ai-downloader/
 ├── manifest.json # Extension manifest (Manifest V3, content script only)
-├── content.js # The entire extension logic (heavily commented)
-└── README.md # This file
+├── content.ts    # TypeScript extension source
+├── content.js    # Generated browser script loaded by the manifest
+├── tsconfig.json # TypeScript transpilation settings
+└── README.md     # This file
 ```
 
 ---
@@ -114,12 +118,12 @@ This extension relies on a few assumptions about Vectorizer.AI's front-end. If t
 
 | What | Where | If it breaks... |
 |------|-------|-----------------|
-| `Object.prototype.isReady` assignment | `content.js`, model capture section | No capture, no button. This is the **most fragile** hook — the property name could be renamed. |
-| `#App-DownloadLink` selector | `content.js`, `createDownloadButton()` | The button is never injected. |
-| `.showPaid` label span | `content.js`, `createDownloadButton()` | The button text isn't updated (the button still works). |
-| Curve field names (`controlStartX`, `radiusX`, etc.) | `content.js`, `curvesToD()` | Unknown curve types fall back to straight lines (`L`), producing a degraded but non-crashing result. |
-| `window.ResumeImage.originalFilename` | `content.js`, `onDownloadClick()` | Filename falls back to `vectorized-result.svg`. |
-| Full-circle (2π) arcs | `content.js`, `curvesToD()` doc comment | Not observed in practice; if one appears, it would be skipped by the SVG renderer. A two-half split would be needed. |
+| `Object.prototype.isReady` assignment | `content.ts`, model capture section | No capture, no button. This is the **most fragile** hook — the property name could be renamed. |
+| `#App-DownloadLink` selector | `content.ts`, `createDownloadButton()` | The button is never injected. |
+| `.showPaid` label span | `content.ts`, `createDownloadButton()` | The button text isn't updated (the button still works). |
+| Curve field names (`controlStartX`, `radiusX`, etc.) | `content.ts`, `curvesToD()` | Unknown curve types fall back to straight lines (`L`), producing a degraded but non-crashing result. |
+| `window.ResumeImage.originalFilename` | `content.ts`, `onDownloadClick()` | Filename falls back to `vectorized-result.svg`. |
+| Full-circle (2π) arcs | `content.ts`, `curvesToD()` doc comment | Not observed in practice; if one appears, it would be skipped by the SVG renderer. A two-half split would be needed. |
 
 To debug, open the DevTools console on a vectorizer.ai result page and look for `[Vectorizer.AI Downloader]` log lines. You can also inspect the captured `vectorImage` object by temporarily exposing it on `window` (e.g. `window.__vi = vectorImage` inside the setter) to explore its structure.
 

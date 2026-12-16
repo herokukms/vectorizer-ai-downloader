@@ -50,11 +50,92 @@
  * ----------
  * `run_at: "document_start"` is REQUIRED. The `Object.prototype.isReady` hook
  * must be installed before the site's own JavaScript runs, otherwise we miss
- * the assignment. Do not change this to `document_idle` or `document_end`.
+ * the assignment. Do not change this to `document_idle` or `document_end`. 
  */
 
 (function () {
     'use strict';
+
+    interface PointCurve {
+        startX: number;
+        startY: number;
+        endX: number;
+        endY: number;
+    }
+
+    interface CubicCurve extends PointCurve {
+        controlStartX: number;
+        controlStartY: number;
+        controlEndX: number;
+        controlEndY: number;
+    }
+
+    interface QuadraticCurve extends PointCurve {
+        controlX: number;
+        controlY: number;
+    }
+
+    interface EllipticalArc extends PointCurve {
+        radiusX: number;
+        radiusY: number;
+        rotationRad: number;
+        largeArcFlag(): number;
+        sweepFlag(): number;
+    }
+
+    interface CircularArc extends PointCurve {
+        radius: number;
+        largeArcFlag(): number;
+        sweepFlag(): number;
+    }
+
+    type Curve = CubicCurve | QuadraticCurve | EllipticalArc | CircularArc | PointCurve;
+
+    interface VectorInterface {
+        shouldDraw(): boolean;
+        argbInt: number;
+        curves?: Curve[];
+    }
+
+    interface VectorLoop {
+        index?: number;
+        vectorInterfacesToDraw?: VectorInterface[];
+        curveLoop?: {
+            curves?: Curve[];
+        };
+    }
+
+    interface VectorShape {
+        paletteIndex?: number;
+        vectorLoops?: VectorLoop[];
+        vectorLoopsToDraw?: VectorLoop[];
+    }
+
+    interface VectorColor {
+        a: number;
+        toCssRgbHex(): string;
+    }
+
+    interface VectorImage {
+        vectorShapes: VectorShape[];
+        topVectorShapes: Array<{
+            vectorLoops?: VectorLoop[];
+        }>;
+        imageWidth: number;
+        imageHeight: number;
+        userPalette: {
+            getMutRgba(index: number): VectorColor;
+        };
+    }
+
+    interface IsReadyCarrier {
+        __isReady?: unknown;
+        isReady?: unknown;
+        vectorShapes?: VectorShape[];
+        topVectorShapes?: VectorImage['topVectorShapes'];
+        imageWidth?: number;
+        imageHeight?: number;
+    }
 
     // =========================================================================
     // STATE
@@ -64,16 +145,14 @@
      * The captured `VectorImage` instance from the page.
      * Null until the site signals readiness. Once set, it is never replaced
      * (the site creates a single instance per vectorization result).
-     * @type {object|null}
      */
-    let vectorImage = null;
+    let vectorImage: VectorImage | null = null;
 
     /**
      * Reference to the custom download button we inject into the page UI.
      * Used as a guard to ensure the button is only created once.
-     * @type {HTMLAnchorElement|null}
      */
-    let customDownloadButton = null;
+    let customDownloadButton: HTMLAnchorElement | null = null;
 
     console.log('[Vectorizer.AI Downloader] Script injected, waiting for the vector result.');
 
@@ -97,16 +176,16 @@
      * itself.
      */
     Object.defineProperty(Object.prototype, 'isReady', {
-        get() {
+        get(this: IsReadyCarrier) {
             return this.__isReady;
         },
-        set(value) {
+        set(this: IsReadyCarrier, value: unknown) {
             this.__isReady = value;
 
             // `value === true` narrows to the readiness transition.
             // The two array checks confirm we are looking at the vector model.
             if (value === true && this.vectorShapes && this.topVectorShapes) {
-                vectorImage = this;
+                vectorImage = this as VectorImage;
                 console.log(
                     `[Vectorizer.AI Downloader] Vector result captured: ` +
                     `${this.vectorShapes.length} shapes, ` +
@@ -131,19 +210,24 @@
      * to wait for it to appear. We disconnect the observer as soon as the
      * button has been handled to avoid unnecessary work.
      */
-    function createDownloadButton() {
+    function createDownloadButton(): void {
         // Idempotency guard: if the button already exists, do nothing.
         if (customDownloadButton) return;
 
+        if (!document.body) {
+            document.addEventListener('DOMContentLoaded', createDownloadButton, { once: true });
+            return;
+        }
+
         const observer = new MutationObserver((_mutations, obs) => {
-            const originalButton = document.querySelector('#App-DownloadLink');
+            const originalButton = document.querySelector<HTMLAnchorElement>('#App-DownloadLink');
             if (!originalButton) return;
 
             console.log('[Vectorizer.AI Downloader] Original download button found, creating custom button.');
 
             // Clone the original so we inherit its classes, layout, and styles.
             // We then override the parts we need: id, href, and background color.
-            customDownloadButton = originalButton.cloneNode(true);
+            customDownloadButton = originalButton.cloneNode(true) as HTMLAnchorElement;
             customDownloadButton.id = 'custom-download-button';
             customDownloadButton.href = '#'; // Neutralize the original (paid) link.
             customDownloadButton.style.backgroundColor = '#5cb85c'; // Distinct green.
@@ -154,6 +238,7 @@
             if (textSpan) textSpan.textContent = 'DOWNLOAD SVG';
 
             // Insert our button just before the original one.
+            if (!originalButton.parentNode) return;
             originalButton.parentNode.insertBefore(customDownloadButton, originalButton);
 
             // Use capture-phase listening and stop propagation so the site's
@@ -170,13 +255,12 @@
     /**
      * Click handler for the custom download button.
      * Builds the SVG, triggers a browser download, and cleans up the object URL.
-     * @param {MouseEvent} e
      */
-    function onDownloadClick(e) {
+    function onDownloadClick(e: MouseEvent): void {
         e.preventDefault();
         e.stopPropagation();
 
-        let svgContent;
+        let svgContent: string;
         try {
             svgContent = buildSvgFromData();
         } catch (err) {
@@ -193,8 +277,11 @@
         // `ResumeImage.originalFilename` is the site's public hook for this;
         // fall back to a generic name if it is unavailable.
         let filename = 'vectorized-result.svg';
-        if (window.ResumeImage && window.ResumeImage.originalFilename) {
-            filename = window.ResumeImage.originalFilename.replace(/\.[^/.]+$/, '.svg');
+        const resumeImage = (
+            window as Window & { ResumeImage?: { originalFilename?: string } }
+        ).ResumeImage;
+        if (resumeImage?.originalFilename) {
+            filename = resumeImage.originalFilename.replace(/\.[^/.]+$/, '.svg');
         }
 
         // A hidden anchor + click is the standard way to trigger a download
@@ -237,11 +324,13 @@
      * Every call site below therefore treats an empty serialization result as
      * "skip this entry" rather than assuming it always produces valid output.
      *
-     * @returns {string} A complete SVG document as a string.
      */
-    function buildSvgFromData() {
+    function buildSvgFromData(): string {
         const vi = vectorImage;
-        const out = [];
+        if (!vi) {
+            throw new Error('No vector image has been captured.');
+        }
+        const out: string[] = [];
 
         /**
          * Emit the stroke-interface paths for a list of "gap filler" objects.
@@ -252,9 +341,8 @@
          * most common source of the "undefined reading '0'" crash because the
          * model sometimes contains placeholder interfaces with no curves.
          *
-         * @param {Array<{shouldDraw: () => boolean, argbInt: number, curves: Array}>} list
          */
-        const strokeInterfaces = (list) => {
+        const strokeInterfaces = (list: VectorInterface[] | undefined): void => {
             if (!Array.isArray(list)) return;
             for (const i of list) {
                 // `shouldDraw` is a method on the site's interface objects.
@@ -351,10 +439,8 @@
      * Format a number for SVG output.
      * Rounds to 3 decimal places and strips trailing zeros so the output stays
      * compact (e.g. 12.5 instead of 12.500).
-     * @param {number} val
-     * @returns {string}
      */
-    const F = (val) => Number(val.toFixed(3)).toString();
+    const F = (val: number): string => Number(val.toFixed(3)).toString();
 
     /**
      * Build a paint attribute string (`fill="..."` or `stroke="..."`).
@@ -363,12 +449,8 @@
      * so we emit a hex color plus a separate `*-opacity` attribute when alpha
      * is less than 1.
      *
-     * @param {'fill'|'stroke'} attr
-     * @param {string} hex   6-digit hex color (e.g. "#ff0000")
-     * @param {number} alpha Normalized opacity in [0, 1]
-     * @returns {string}
      */
-    const paint = (attr, hex, alpha) =>
+    const paint = (attr: 'fill' | 'stroke', hex: string, alpha: number): string =>
         `${attr}="${hex}"` + (alpha < 1 ? ` ${attr}-opacity="${F(alpha)}"` : '');
 
     /**
@@ -395,10 +477,8 @@
      * before emitting them, so we do not see 2π arcs in practice (0 observed
      * during testing). If one ever appears, add a two-half split here.
      *
-     * @param {Array<object>} curves
-     * @returns {string} Path data, or '' if the input is empty/invalid.
      */
-    function curvesToD(curves) {
+    function curvesToD(curves: Curve[] | undefined): string {
         // Guard: empty or missing curve arrays have been observed in real
         // vectorizer.ai models. Returning '' lets callers skip the entry.
         if (!Array.isArray(curves) || curves.length === 0) return '';
