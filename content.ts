@@ -50,7 +50,7 @@
  * ----------
  * `run_at: "document_start"` is REQUIRED. The `Object.prototype.isReady` hook
  * must be installed before the site's own JavaScript runs, otherwise we miss
- * the assignment. Do not change this to `document_idle` or `document_end`. 
+ * the assignment. Do not change this to `document_idle` or `document_end`.
  */
 
 (function () {
@@ -130,12 +130,18 @@
 
     interface IsReadyCarrier {
         __isReady?: unknown;
-        isReady?: unknown;
         vectorShapes?: VectorShape[];
         topVectorShapes?: VectorImage['topVectorShapes'];
         imageWidth?: number;
         imageHeight?: number;
     }
+
+    const LOG_PREFIX = '[Vectorizer.AI Downloader]';
+    const ORIGINAL_BUTTON_SELECTOR = '#App-DownloadLink';
+    const CUSTOM_BUTTON_ID = 'custom-download-button';
+    const CUSTOM_BUTTON_LABEL_SELECTOR = '.showPaid';
+    const SVG_MIME_TYPE = 'image/svg+xml;charset=utf-8';
+    const DEFAULT_FILENAME = 'vectorized-result.svg';
 
     // =========================================================================
     // STATE
@@ -154,7 +160,7 @@
      */
     let customDownloadButton: HTMLAnchorElement | null = null;
 
-    console.log('[Vectorizer.AI Downloader] Script injected, waiting for the vector result.');
+    console.log(`${LOG_PREFIX} Script injected, waiting for the vector result.`);
 
     // =========================================================================
     // MODEL CAPTURE
@@ -187,7 +193,7 @@
             if (value === true && this.vectorShapes && this.topVectorShapes) {
                 vectorImage = this as VectorImage;
                 console.log(
-                    `[Vectorizer.AI Downloader] Vector result captured: ` +
+                    `${LOG_PREFIX} Vector result captured: ` +
                     `${this.vectorShapes.length} shapes, ` +
                     `${this.imageWidth}x${this.imageHeight}`
                 );
@@ -220,21 +226,23 @@
         }
 
         const observer = new MutationObserver((_mutations, obs) => {
-            const originalButton = document.querySelector<HTMLAnchorElement>('#App-DownloadLink');
+            const originalButton = document.querySelector<HTMLAnchorElement>(
+                ORIGINAL_BUTTON_SELECTOR
+            );
             if (!originalButton) return;
 
-            console.log('[Vectorizer.AI Downloader] Original download button found, creating custom button.');
+            console.log(`${LOG_PREFIX} Original download button found, creating custom button.`);
 
             // Clone the original so we inherit its classes, layout, and styles.
             // We then override the parts we need: id, href, and background color.
             customDownloadButton = originalButton.cloneNode(true) as HTMLAnchorElement;
-            customDownloadButton.id = 'custom-download-button';
+            customDownloadButton.id = CUSTOM_BUTTON_ID;
             customDownloadButton.href = '#'; // Neutralize the original (paid) link.
             customDownloadButton.style.backgroundColor = '#5cb85c'; // Distinct green.
 
             // The label lives inside a `.showPaid` span in the site's markup.
             // Update it if present; the button still works without it.
-            const textSpan = customDownloadButton.querySelector('.showPaid');
+            const textSpan = customDownloadButton.querySelector(CUSTOM_BUTTON_LABEL_SELECTOR);
             if (textSpan) textSpan.textContent = 'DOWNLOAD SVG';
 
             // Insert our button just before the original one.
@@ -266,17 +274,17 @@
         } catch (err) {
             // Never let a serialization error break the page silently.
             // Log the full error so it can be reported, and bail out.
-            console.error('[Vectorizer.AI Downloader] Failed to build SVG:', err);
+            console.error(`${LOG_PREFIX} Failed to build SVG:`, err);
             return;
         }
 
-        const blob = new Blob([svgContent], { type: 'image/svg+xml;charset=utf-8' });
+        const blob = new Blob([svgContent], { type: SVG_MIME_TYPE });
         const url = URL.createObjectURL(blob);
 
         // Prefer the original filename (e.g. "logo.png" -> "logo.svg").
         // `ResumeImage.originalFilename` is the site's public hook for this;
         // fall back to a generic name if it is unavailable.
-        let filename = 'vectorized-result.svg';
+        let filename = DEFAULT_FILENAME;
         const resumeImage = (
             window as Window & { ResumeImage?: { originalFilename?: string } }
         ).ResumeImage;
@@ -344,17 +352,17 @@
          */
         const strokeInterfaces = (list: VectorInterface[] | undefined): void => {
             if (!Array.isArray(list)) return;
-            for (const i of list) {
+            for (const item of list) {
                 // `shouldDraw` is a method on the site's interface objects.
                 // Skip anything that cannot be queried.
-                if (typeof i.shouldDraw !== 'function' || !i.shouldDraw()) continue;
+                if (typeof item.shouldDraw !== 'function' || !item.shouldDraw()) continue;
 
-                const d = curvesToD(i.curves);
+                const d = curvesToD(item.curves);
                 if (!d) continue; // Empty/invalid curve data -> nothing to draw.
 
                 // ARGB int -> 6-digit hex (drop alpha byte) + normalized alpha.
-                const hex = '#' + (i.argbInt & 0xffffff).toString(16).padStart(6, '0');
-                const alpha = (i.argbInt >>> 24) / 255;
+                const hex = '#' + (item.argbInt & 0xffffff).toString(16).padStart(6, '0');
+                const alpha = (item.argbInt >>> 24) / 255;
                 out.push(
                     `<path d="${d}" fill="none" ` +
                     `${paint('stroke', hex, alpha)} vector-effect="non-scaling-stroke"/>`
@@ -383,7 +391,7 @@
                 // Defensive: an out-of-range palette index should not abort
                 // the whole export. Log and skip this shape only.
                 console.warn(
-                    `[Vectorizer.AI Downloader] Skipping shape with invalid palette index ` +
+                    `${LOG_PREFIX} Skipping shape with invalid palette index ` +
                     `${shape.paletteIndex}:`, err
                 );
                 continue;
@@ -396,10 +404,7 @@
                 // the same as the site's canvas fill. Empty loops are dropped
                 // by the filter so we never emit dangling whitespace or 'Z'.
                 const d = (shape.vectorLoopsToDraw || [])
-                    .map((loop) => {
-                        const path = curvesToD(loop && loop.curveLoop && loop.curveLoop.curves);
-                        return path ? path + ' Z' : '';
-                    })
+                    .map((loop) => closedLoopToD(loop?.curveLoop?.curves))
                     .filter(Boolean)
                     .join(' ');
 
@@ -454,6 +459,25 @@
         `${attr}="${hex}"` + (alpha < 1 ? ` ${attr}-opacity="${F(alpha)}"` : '');
 
     /**
+     * Serialize a curve loop and close it for use as an SVG shape boundary.
+     *
+     * Closing the path explicitly with `Z` preserves the site's fill behavior:
+     * outer loops and hole boundaries are rendered as closed polygons or
+     * polybeziers rather than relying on the SVG renderer to infer closure.
+     *
+     * Empty or malformed loops produce no path data from `curvesToD()`. In that
+     * case, this helper returns an empty string so the caller can omit the
+     * invalid loop instead of emitting a dangling `Z`.
+     *
+     * @param curves - Curve objects belonging to one connected loop.
+     * @returns Closed SVG path data, or an empty string when serialization fails.
+     */
+    function closedLoopToD(curves: Curve[] | undefined): string {
+        const path = curvesToD(curves);
+        return path ? `${path} Z` : '';
+    }
+
+    /**
      * Convert an array of the site's curve objects into an SVG path `d` string.
      *
      * Curve classes are minified, so we identify the curve type by its
@@ -491,43 +515,67 @@
         // the path, and each subsequent curve ends where the next begins.
         const head = `M ${F(first.startX)} ${F(first.startY)} `;
 
-        const segments = curves.map((c) => {
-            // Defensive: skip malformed curve entries that lack an endpoint.
-            if (!c || c.endX === undefined || c.endY === undefined) return '';
-            const end = `${F(c.endX)} ${F(c.endY)}`;
-
-            if ('controlStartX' in c) {
-                return (
-                    `C ${F(c.controlStartX)} ${F(c.controlStartY)} ` +
-                    `${F(c.controlEndX)} ${F(c.controlEndY)} ${end}`
-                );
-            }
-            if ('controlX' in c) {
-                return `Q ${F(c.controlX)} ${F(c.controlY)} ${end}`;
-            }
-            if ('radiusX' in c) {
-                // Elliptical arc: rotation is stored in radians, SVG expects degrees.
-                const rotDeg = (c.rotationRad * 180) / Math.PI;
-                return (
-                    `A ${F(c.radiusX)} ${F(c.radiusY)} ${F(rotDeg)} ` +
-                    `${c.largeArcFlag()} ${c.sweepFlag()} ${end}`
-                );
-            }
-            if ('radius' in c) {
-                // Circular arc: rotation is irrelevant (0 is fine).
-                return (
-                    `A ${F(c.radius)} ${F(c.radius)} 0 ` +
-                    `${c.largeArcFlag()} ${c.sweepFlag()} ${end}`
-                );
-            }
-            // Straight line.
-            return `L ${end}`;
-        }).filter(Boolean); // Drop malformed segments.
+        const segments = curves.map(curveToD).filter(Boolean);
 
         // If every segment was dropped, the path is just a lone "M x y",
         // which is not a valid visible path. Treat it as empty.
         if (segments.length === 0) return '';
 
         return head + segments.join(' ');
+    }
+
+    /**
+     * Serialize one curve from the site's vector model into an SVG path segment.
+     *
+     * Curve class names are minified, so the concrete segment type is detected
+     * from stable model fields in the same priority as the site's renderer:
+     *
+     *   1. `controlStartX` identifies a cubic bezier (`C`).
+     *   2. `controlX` identifies a quadratic bezier (`Q`).
+     *   3. `radiusX` identifies an elliptical arc (`A`).
+     *   4. `radius` identifies a circular arc (`A` with zero rotation).
+     *   5. Otherwise, the curve is serialized as a straight line (`L`).
+     *
+     * Arc rotation is stored in radians by the site, while SVG path data expects
+     * degrees. Arc direction flags are delegated to the model's own methods to
+     * preserve its exact rendering semantics.
+     *
+     * Malformed entries can occur in live model data. A curve without an end
+     * point returns an empty string so `curvesToD()` can discard only that
+     * segment while retaining any valid segments in the same loop.
+     *
+     * @param curve - One line, bezier, or arc from a connected curve loop.
+     * @returns One SVG path segment, or an empty string for malformed data.
+     */
+    function curveToD(curve: Curve): string {
+        // Defensive: skip malformed curve entries that lack an endpoint.
+        if (!curve || curve.endX === undefined || curve.endY === undefined) return '';
+        const end = `${F(curve.endX)} ${F(curve.endY)}`;
+
+        if ('controlStartX' in curve) {
+            return (
+                `C ${F(curve.controlStartX)} ${F(curve.controlStartY)} ` +
+                `${F(curve.controlEndX)} ${F(curve.controlEndY)} ${end}`
+            );
+        }
+        if ('controlX' in curve) {
+            return `Q ${F(curve.controlX)} ${F(curve.controlY)} ${end}`;
+        }
+        if ('radiusX' in curve) {
+            // Elliptical arc: rotation is stored in radians, SVG expects degrees.
+            const rotationDegrees = (curve.rotationRad * 180) / Math.PI;
+            return (
+                `A ${F(curve.radiusX)} ${F(curve.radiusY)} ${F(rotationDegrees)} ` +
+                `${curve.largeArcFlag()} ${curve.sweepFlag()} ${end}`
+            );
+        }
+        if ('radius' in curve) {
+            // Circular arc: rotation is irrelevant (0 is fine).
+            return (
+                `A ${F(curve.radius)} ${F(curve.radius)} 0 ` +
+                `${curve.largeArcFlag()} ${curve.sweepFlag()} ${end}`
+            );
+        }
+        return `L ${end}`;
     }
 })();
