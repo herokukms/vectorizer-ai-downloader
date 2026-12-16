@@ -30,6 +30,9 @@ The repository includes the transpiled `content.js`, so no build step is require
 To modify the TypeScript source, install the development dependencies and run `npm run transpile`
 or `bun run transpile`. Both commands generate `content.js` with TypeScript.
 
+To create an installable browser extension archive, run `npm run zip` or `bun run zip`.
+The generated file is written to `dist/vectorizer-ai-downloader-<version>.zip`.
+
 ---
 
 ## Installation

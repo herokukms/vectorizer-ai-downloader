@@ -5,7 +5,9 @@
   "scripts": {
     "build-icons": "bun run scripts/build-icons.ts",
     "transpile": "tsc --project tsconfig.json",
-    "build": "tsc --project tsconfig.json"
+    "build": "tsc --project tsconfig.json",
+    "zip": "tsc --project tsconfig.json && node scripts/package-extension.js",
+    "package:extension": "tsc --project tsconfig.json && node scripts/package-extension.js"
   },
   "keywords": [
     "chrome",
