@@ -3,3 +3,4 @@ node_modules/
 content.js
 dist/
 .DS_Store
+content.min.js

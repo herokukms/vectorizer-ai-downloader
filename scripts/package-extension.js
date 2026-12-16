@@ -96,7 +96,7 @@ async function packageExtension() {
     manifest.version = `${releaseVersion.slice(0, 4)}.${releaseVersion.slice(4, 8)}.${releaseVersion.slice(8, 12)}.${releaseVersion.slice(12)}`;
   }
 
-  const files = new Set(['content.js', ...Object.values(manifest.icons ?? {})]);
+  const files = new Set(['content.min.js', ...Object.values(manifest.icons ?? {})]);
   const entries = await Promise.all(
     [...files].map(async (relativePath) => [
       relativePath,

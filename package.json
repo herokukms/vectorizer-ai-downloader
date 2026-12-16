@@ -5,9 +5,10 @@
   "scripts": {
     "build-icons": "bun run scripts/build-icons.ts",
     "transpile": "tsc --project tsconfig.json",
-    "build": "tsc --project tsconfig.json",
-    "zip": "tsc --project tsconfig.json && node scripts/package-extension.js",
-    "package:extension": "tsc --project tsconfig.json && node scripts/package-extension.js"
+    "minify": "node scripts/minify-content.js",
+    "build": "tsc --project tsconfig.json && bun run scripts/build-icons.ts",
+    "zip": "tsc --project tsconfig.json && node scripts/minify-content.js && node scripts/package-extension.js",
+    "package:extension": "tsc --project tsconfig.json && node scripts/minify-content.js && node scripts/package-extension.js"
   },
   "keywords": [
     "chrome",
@@ -20,6 +21,7 @@
   "license": "MIT",
   "devDependencies": {
     "@types/node": "^24.0.0",
+    "minify": "^15.3.1",
     "ts-node": "^10.9.0",
     "typescript": "^7.0.2"
   },

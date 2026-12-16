@@ -46,7 +46,12 @@ Clone this repository or download it as a ZIP and extract it. You need a folder 
 ```text
 vectorizer-ai-downloader/
 ├── manifest.json
-└── content.js
+└── content.ts
+```
+
+Build it:
+```bash
+npm i && npm run build
 ```
 
 ### Step 2 — Open the extensions page

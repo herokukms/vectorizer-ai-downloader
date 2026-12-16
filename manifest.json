@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Vectorizer.AI Downloader",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Reads the vector result straight from vectorizer.ai's in-page model and downloads it as a full SVG.",
   "icons": {
     "16": "icons/icon-16.png",
@@ -14,7 +14,7 @@
   "content_scripts": [
     {
       "matches": ["https://vectorizer.ai/*"],
-      "js": ["content.js"],
+      "js": ["content.min.js"],
       "run_at": "document_start",
       "world": "MAIN"
     }
